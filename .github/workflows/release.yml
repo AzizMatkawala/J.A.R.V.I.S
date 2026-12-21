@@ -1,0 +1,90 @@
+name: Build & Release J.A.R.V.I.S.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Run pytest
+        run: pytest -q
+
+  build-macos:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build standalone macOS DMG
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --upgrade pip
+          .venv/bin/pip install ".[build]"
+          chmod +x packaging/build_mac_dmg.sh
+          ./packaging/build_mac_dmg.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-Mac-dmg
+          path: dist/JARVIS-Mac.dmg
+
+  build-windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Smoke-test Windows imports
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install --upgrade pip
+          .\.venv\Scripts\python.exe -m pip install -e ".[dev,build]"
+          .\.venv\Scripts\python.exe -c "import jarvis.app, jarvis.win_app, jarvis.win_platform, jarvis.cli_providers, jarvis.api_providers, jarvis.setup_wizard; print('Windows imports OK')"
+      - name: Build Windows EXE & Installer
+        shell: pwsh
+        run: |
+          $env:Path += ";C:\Program Files (x86)\Inno Setup 6"
+          ./packaging/build_win_exe.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-Windows-exe
+          path: |
+            dist/JARVIS-Windows.exe
+            dist/JARVIS-Windows-Setup.exe
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/JARVIS-Mac-dmg/JARVIS-Mac.dmg
+            artifacts/JARVIS-Windows-exe/JARVIS-Windows.exe
+            artifacts/JARVIS-Windows-exe/JARVIS-Windows-Setup.exe

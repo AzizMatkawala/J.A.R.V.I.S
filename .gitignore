@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Build / Release artifacts
+build/
+dist/
+*.dmg
+*.exe
+*.app
+*.spec.bak
+
+# Secrets & personal runtime data (NEVER commit)
+config.json
+credentials.json
+token.json
+memory.json
+instructions.txt
+voice_profile.json
+voice_previews/
+ledger/
+*.log
+screen.jpg
+live_frame.jpg
+circle_selection.png
+.env
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini

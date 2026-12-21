@@ -32,6 +32,7 @@ class FakeLLM(LocalLLMClient):
         self,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
+        image_path: Path | None = None,
     ) -> LLMResponse:
         self.recorded_messages.append(messages)
         return self._responses.pop(0)
@@ -42,6 +43,7 @@ class OfflineLLM(LocalLLMClient):
         self,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
+        image_path: Path | None = None,
     ) -> LLMResponse:
         raise LLMUnavailableError("offline")
 

@@ -14,7 +14,7 @@ import threading
 import time
 import webbrowser
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 import numpy as np
 
@@ -46,6 +46,7 @@ from jarvis.uk_legal import (
     search_legislation,
 )
 from jarvis.web_scraper import scrape_webpage
+from jarvis.workflows import WorkflowStore
 from jarvis.ui_control import (
     arrange_window,
     calibrate_coordinates,
@@ -86,6 +87,47 @@ PROTECTED_TRASH_PATHS = {
     Path.home(),
     Path.home() / ".jarvis",
 }
+
+READ_ONLY_BLOCKED_TOOLS = frozenset({
+    "click_at",
+    "move_cursor",
+    "drag_mouse",
+    "press_key",
+    "type_text",
+    "scroll_screen",
+    "auto_scroll_reels",
+    "click_ui_element",
+    "type_in_ui_element",
+    "click_number",
+    "arrange_window",
+    "open_application",
+    "quit_application",
+    "set_volume",
+    "toggle_dark_mode",
+    "sleep_display",
+    "trash_path",
+    "run_shell_command",
+    "run_shortcut",
+    "control_media",
+    "draft_email",
+    "browser_click",
+    "browser_type",
+    "browser_select_option",
+    "browser_press_key",
+    "browser_scroll",
+    "apple_calendar_create",
+    "apple_calendar_delete",
+    "apple_reminders_create",
+    "apple_reminders_complete",
+})
+
+ASK_FIRST_TOOLS = frozenset({
+    "trash_path",
+    "run_shell_command",
+    "quit_application",
+    "draft_email",
+    "sleep_display",
+})
 
 _COORD_SPACE_PROPS: dict[str, Any] = {
     "coordinate_space": {
@@ -1295,6 +1337,105 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "show_numbers",
+            "description": "Overlay numbered badges (1..N) on visible interactive UI controls so the user or agent can click them deterministically via click_number.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "max_elements": {
+                        "type": "integer",
+                        "description": "Maximum number of controls to label (default 24, max 60).",
+                    },
+                    "app_name": {
+                        "type": "string",
+                        "description": "Optional app name to index (defaults to frontmost app).",
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "click_number",
+            "description": "Click a control previously indexed by show_numbers.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "number": {
+                        "type": "integer",
+                        "description": "Badge number displayed on screen.",
+                    },
+                },
+                "required": ["number"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "hide_numbers",
+            "description": "Clear numbered control badges from the overlay.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "save_workflow",
+            "description": "Save a named reusable sequence of JARVIS tool calls under ~/.jarvis/workflows.json.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Short workflow name (e.g. 'morning')."},
+                    "steps": {
+                        "type": "array",
+                        "description": "List of {tool, args} objects to run in sequence.",
+                    },
+                },
+                "required": ["name", "steps"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_workflow",
+            "description": "Execute a previously saved named workflow.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Workflow name to run."},
+                },
+                "required": ["name"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_workflows",
+            "description": "List all saved reusable workflows.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "delete_workflow",
+            "description": "Delete a saved workflow by name.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Workflow name to delete."},
+                },
+                "required": ["name"],
+            },
+        },
+    },
 ]
 
 
@@ -1371,9 +1512,14 @@ class ToolExecutor:
         voice: VoiceEngine | None = None,
         background: BackgroundManager | None = None,
         ledger: DailyLedger | None = None,
+        execution_mode: str = "full_auto",
+        confirm_callback: Callable[[str, dict[str, Any]], bool] | None = None,
+        workflows: WorkflowStore | None = None,
     ) -> None:
         self.gmail = gmail
         self.allow_mac_control = allow_mac_control
+        self.execution_mode = execution_mode if execution_mode in ("full_auto", "ask_first", "read_only") else "full_auto"
+        self.confirm_callback = confirm_callback
         self.config_dir = config_dir or (Path.home() / ".jarvis")
         self.screen_path = self.config_dir / "screen.jpg"
         self.overlay = overlay
@@ -1392,6 +1538,8 @@ class ToolExecutor:
         self.voice = voice
         self.background = background or BackgroundManager()
         self.ledger = ledger or DailyLedger(self.config_dir / "ledger")
+        self.workflows = workflows or WorkflowStore(self.config_dir / "workflows.json")
+        self._number_map: dict[int, dict[str, Any]] = {}
         self.abort_event = threading.Event()
         self.is_ui_busy = False
         self._reels_lock = threading.Lock()
@@ -1452,10 +1600,17 @@ class ToolExecutor:
             "drag_mouse",
             "click_ui_element",
             "type_in_ui_element",
+            "click_number",
         }
         t0 = time.monotonic()
         lane = classify_tool_lane(name)
         try:
+            mode = getattr(self, "execution_mode", "full_auto")
+            if mode == "read_only" and name in READ_ONLY_BLOCKED_TOOLS:
+                msg = f"Blocked '{name}': execution_mode is 'read_only'. Switch to Full Auto or Ask First to perform actions."
+                self.ledger.record_tool_call(name, lane, (time.monotonic() - t0) * 1000.0, ok=False, error=msg)
+                return json.dumps({"error": msg, "read_only": True})
+
             if name in ui_mutating:
                 self.is_ui_busy = True
             handler = {
@@ -1531,6 +1686,13 @@ class ToolExecutor:
                 "apple_reminders_list": self._apple_reminders_list,
                 "apple_reminders_create": self._apple_reminders_create,
                 "apple_reminders_complete": self._apple_reminders_complete,
+                "show_numbers": self._show_numbers,
+                "click_number": self._click_number,
+                "hide_numbers": self._hide_numbers,
+                "save_workflow": self._save_workflow,
+                "run_workflow": self._run_workflow,
+                "list_workflows": self._list_workflows,
+                "delete_workflow": self._delete_workflow,
             }.get(name)
 
             if handler is None:
@@ -1545,6 +1707,17 @@ class ToolExecutor:
                     name, lane, (time.monotonic() - t0) * 1000.0, ok=False, error=validation_err
                 )
                 return json.dumps({"error": validation_err})
+
+            if mode == "ask_first" and name in ASK_FIRST_TOOLS:
+                cb = getattr(self, "confirm_callback", None)
+                if cb is None:
+                    msg = f"Confirmation required for '{name}' in ask_first mode."
+                    self.ledger.record_tool_call(name, lane, (time.monotonic() - t0) * 1000.0, ok=False, error=msg)
+                    return json.dumps({"needs_confirmation": True, "tool": name, "arguments": arguments, "error": msg})
+                if not cb(name, arguments):
+                    msg = f"Action '{name}' was declined by the user."
+                    self.ledger.record_tool_call(name, lane, (time.monotonic() - t0) * 1000.0, ok=False, error=msg)
+                    return json.dumps({"error": msg, "declined": True})
 
             result = handler(arguments)
             is_aborted = isinstance(result, dict) and bool(result.get("aborted"))
@@ -1844,17 +2017,65 @@ class ToolExecutor:
             abort_event=self.abort_event,
         )
 
+    def _snapshot_stream_frame(self) -> tuple[int, bytes] | None:
+        """Return (frame_seq, raw_jpeg_bytes) when the live screen stream is running."""
+        try:
+            from jarvis.live_screen import get_shared_screen_stream
+
+            stream = get_shared_screen_stream()
+            if not stream.is_running:
+                return None
+            frame = stream.get_latest_frame(max_age_seconds=1.0)
+            if frame is None:
+                return None
+            return frame.seq, frame.raw_jpeg_bytes
+        except Exception:
+            return None
+
+    def _check_screen_changed(
+        self,
+        before: tuple[int, bytes] | None,
+        wait_seconds: float,
+    ) -> bool | None:
+        """Return True/False if a newer live frame arrived and changed, else None."""
+        if before is None:
+            return None
+        try:
+            from jarvis.live_screen import get_shared_screen_stream
+
+            time.sleep(wait_seconds)
+            stream = get_shared_screen_stream()
+            after = stream.wait_for_frame(after_seq=before[0], timeout=0.25)
+            if after is None or after.seq <= before[0]:
+                return None
+            return after.raw_jpeg_bytes != before[1]
+        except Exception:
+            return None
+
     def _scroll_screen(self, args: dict[str, Any]) -> dict[str, Any]:
         err = self._require_accessibility()
         if err is not None:
             return err
         direction = str(args.get("direction", "down"))
         amount = int(args.get("amount", 8))
+        before = self._snapshot_stream_frame()
         if sys.platform == "win32":
             from jarvis.win_platform import win_scroll_screen
 
-            return win_scroll_screen(direction=direction, amount=amount)
-        return scroll_screen(direction=direction, amount=amount, abort_event=self.abort_event)
+            res = win_scroll_screen(direction=direction, amount=amount)
+        else:
+            res = scroll_screen(direction=direction, amount=amount, abort_event=self.abort_event)
+        if isinstance(res, dict) and not res.get("error") and not res.get("aborted"):
+            try:
+                from jarvis.reflexes import record_scroll_context
+
+                record_scroll_context(direction.strip().lower())
+            except Exception:
+                pass
+            changed = self._check_screen_changed(before, wait_seconds=0.12)
+            if changed is not None:
+                res["screen_changed"] = changed
+        return res
 
     def _auto_scroll_reels(self, args: dict[str, Any]) -> dict[str, Any]:
         action = str(args.get("action", "start")).strip().lower()
@@ -2012,7 +2233,8 @@ class ToolExecutor:
             self.overlay.set_hud(
                 f"◈ J.A.R.V.I.S. • Clicking{hud_target} (Esc×2 or move mouse to pause)"
             )
-        return click_at(
+        before = self._snapshot_stream_frame()
+        res = click_at(
             x,
             y,
             button=button,
@@ -2027,6 +2249,11 @@ class ToolExecutor:
             offset_x=self.click_offset_x,
             offset_y=self.click_offset_y,
         )
+        if isinstance(res, dict) and not res.get("error") and not res.get("aborted"):
+            changed = self._check_screen_changed(before, wait_seconds=0.22)
+            if changed is not None:
+                res["screen_changed"] = changed
+        return res
 
     def _drag_mouse(self, args: dict[str, Any]) -> dict[str, Any]:
         err = self._require_accessibility()
@@ -2681,3 +2908,79 @@ class ToolExecutor:
             title=str(args.get("title", "")),
             list_name=str(args.get("list_name", "")),
         )
+
+    def _show_numbers(self, args: dict[str, Any]) -> dict[str, Any]:
+        max_el = max(1, min(60, int(args.get("max_elements", 24))))
+        app_name = str(args.get("app_name", ""))
+        info = get_frontmost_ui_elements(max_elements=max_el, app_name=app_name)
+        if "error" in info:
+            return info
+        elements = info.get("elements") or []
+        self._number_map.clear()
+        badges: list[dict[str, Any]] = []
+        listed: list[dict[str, Any]] = []
+        for idx, el in enumerate(elements[:max_el], start=1):
+            cx = float(el.get("center_x", 0.0))
+            cy = float(el.get("center_y", 0.0))
+            entry = {
+                "number": idx,
+                "label": str(el.get("label", ""))[:60],
+                "role": str(el.get("role", "")),
+                "x": cx,
+                "y": cy,
+                "app": str(info.get("app", app_name)),
+            }
+            self._number_map[idx] = entry
+            badges.append({"number": idx, "x": cx, "y": cy, "label": entry["label"]})
+            listed.append({"number": idx, "label": entry["label"], "role": entry["role"], "x": round(cx), "y": round(cy)})
+        if self.overlay is not None and badges:
+            self.overlay.show_number_badges(badges, auto_clear_seconds=25.0)
+        return {
+            "status": "numbered",
+            "app": info.get("app", app_name),
+            "count": len(badges),
+            "controls": listed,
+        }
+
+    def _click_number(self, args: dict[str, Any]) -> dict[str, Any]:
+        err = self._require_accessibility()
+        if err is not None:
+            return err
+        num = int(args.get("number", 0))
+        entry = self._number_map.get(num)
+        if entry is None:
+            return {"error": f"No control labeled #{num}. Say or call show_numbers first."}
+        res = self._click_at({
+            "x": entry["x"],
+            "y": entry["y"],
+            "coordinate_space": "logical",
+            "label": entry["label"] or f"#{num}",
+        })
+        if self.overlay is not None:
+            self.overlay.clear_number_badges()
+        if isinstance(res, dict):
+            res.setdefault("number", num)
+            res.setdefault("label", entry["label"])
+        return res
+
+    def _hide_numbers(self, _args: dict[str, Any]) -> dict[str, Any]:
+        self._number_map.clear()
+        if self.overlay is not None:
+            self.overlay.clear_number_badges()
+        return {"status": "cleared"}
+
+    def _save_workflow(self, args: dict[str, Any]) -> dict[str, Any]:
+        return self.workflows.save_workflow(
+            name=str(args.get("name", "")),
+            steps=list(args.get("steps") or []),
+        )
+
+    def _run_workflow(self, args: dict[str, Any]) -> dict[str, Any]:
+        return self.workflows.run_workflow(str(args.get("name", "")), self)
+
+    def _list_workflows(self, _args: dict[str, Any]) -> dict[str, Any]:
+        items = self.workflows.list_workflows()
+        return {"count": len(items), "workflows": items}
+
+    def _delete_workflow(self, args: dict[str, Any]) -> dict[str, Any]:
+        return self.workflows.delete_workflow(str(args.get("name", "")))

@@ -69,6 +69,7 @@ class JarvisConfig:
     greet_on_wake: bool = True
     brief_emails_on_wake: bool = True
     allow_mac_control: bool = True
+    execution_mode: str = "full_auto"  # "full_auto", "ask_first", "read_only"
     watch_screen: bool = True
     live_stream_screen: bool = True
     stream_fps: float = 4.0
@@ -143,6 +144,10 @@ class JarvisConfig:
     @property
     def voice_preview_dir(self) -> Path:
         return self.dir_path / "voice_previews"
+
+    @property
+    def workflows_file(self) -> Path:
+        return self.dir_path / "workflows.json"
 
     def resolved_gemini_api_key(self) -> str:
         if self.gemini_api_key.strip():

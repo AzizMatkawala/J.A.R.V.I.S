@@ -42,6 +42,7 @@ class OverlayState:
     note_text: str = ""
     sketch_points: list[tuple[float, float]] = field(default_factory=list)
     sketch_label: str = ""
+    number_badges: list[dict[str, Any]] = field(default_factory=list)
     hud_text: str = ""
     orb_visible: bool = True
     orb_mode: str = "always"
@@ -145,6 +146,7 @@ class SkydiveOverlay:
                     or st.arrow_visible
                     or st.note_visible
                     or len(st.sketch_points) >= 2
+                    or len(st.number_badges) > 0
                 )
                 if not has_any:
                     return
@@ -212,6 +214,14 @@ class SkydiveOverlay:
                 if st.note_visible and st.note_text:
                     _draw_pill(st.note_text, st.note_x, st.note_y, dark_bg, cyan)
 
+                # Set-of-Mark numbered control badges (Opensky / Dive Makeup style)
+                for badge in st.number_badges:
+                    bx = float(badge.get("x", 0.0))
+                    by = float(badge.get("y", 0.0))
+                    num = str(badge.get("number", ""))
+                    if num:
+                        _draw_pill(num, max(4.0, bx - 12.0), max(4.0, by - 12.0), dark_bg, amber)
+
                 # Glowing JARVIS reticle pointer
                 if st.pointer_visible:
                     px, py = st.pointer_x, st.pointer_y
@@ -251,6 +261,10 @@ class SkydiveOverlay:
         window.setBackgroundColor_(Cocoa.NSColor.clearColor())
         window.setIgnoresMouseEvents_(True)
         window.setHasShadow_(False)
+        try:
+            window.setSharingType_(Cocoa.NSWindowSharingNone)
+        except Exception:
+            pass
         window.setLevel_(Cocoa.NSScreenSaverWindowLevel)
         window.setCollectionBehavior_(
             Cocoa.NSWindowCollectionBehaviorCanJoinAllSpaces
@@ -282,6 +296,10 @@ class SkydiveOverlay:
         hud_win.setOpaque_(False)
         hud_win.setBackgroundColor_(Cocoa.NSColor.clearColor())
         hud_win.setHasShadow_(True)
+        try:
+            hud_win.setSharingType_(Cocoa.NSWindowSharingNone)
+        except Exception:
+            pass
         hud_win.setLevel_(Cocoa.NSScreenSaverWindowLevel + 1)
         hud_win.setCollectionBehavior_(
             Cocoa.NSWindowCollectionBehaviorCanJoinAllSpaces
@@ -337,6 +355,10 @@ class SkydiveOverlay:
         orb_win.setBackgroundColor_(Cocoa.NSColor.clearColor())
         orb_win.setIgnoresMouseEvents_(False)
         orb_win.setHasShadow_(False)
+        try:
+            orb_win.setSharingType_(Cocoa.NSWindowSharingNone)
+        except Exception:
+            pass
         orb_win.setLevel_(Cocoa.NSScreenSaverWindowLevel + 1)
         orb_win.setCollectionBehavior_(
             Cocoa.NSWindowCollectionBehaviorCanJoinAllSpaces
@@ -762,6 +784,23 @@ class SkydiveOverlay:
             self._state.pointer_pulse = 0.0
         self._redraw()
 
+    def show_number_badges(
+        self,
+        badges: list[dict[str, Any]],
+        auto_clear_seconds: float = 25.0,
+    ) -> None:
+        """Render numbered pill badges over live screen controls for deterministic `click <N>`."""
+        with self._lock:
+            self._state.number_badges = list(badges)
+        self._redraw()
+        if auto_clear_seconds > 0:
+            self._schedule_auto_clear(auto_clear_seconds)
+
+    def clear_number_badges(self) -> None:
+        with self._lock:
+            self._state.number_badges = []
+        self._redraw()
+
     def clear_annotations(self) -> None:
         if self._clear_timer is not None:
             self._clear_timer.cancel()
@@ -780,6 +819,7 @@ class SkydiveOverlay:
             self._state.note_text = ""
             self._state.sketch_points = []
             self._state.sketch_label = ""
+            self._state.number_badges = []
         self._redraw()
 
     def begin_region_selection(

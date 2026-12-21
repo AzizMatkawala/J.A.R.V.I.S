@@ -58,6 +58,45 @@ _NON_CLICK_TARGETS = {
     "screen",
 }
 
+# Remembers the last scroll direction for 15s so "a little more" / "scroll back" work with 0 LLM wait.
+_LAST_SCROLL_DIR: str | None = None
+_LAST_SCROLL_TS: float = 0.0
+_SCROLL_FOLLOWUP_WINDOW_S = 15.0
+
+_MULTILINGUAL_SCROLL_DOWN = {
+    "neeche scroll karo", "niche scroll karo", "scroll neeche",
+    "desplázate hacia abajo", "desplazate hacia abajo", "baja",
+    "fais défiler vers le bas", "descends",
+    "nach unten scrollen", "scroll runter",
+    "مرر للأسفل", "انزل",
+    "向下滚动", "往下滚", "スクロールダウン", "下にスクロール",
+}
+_MULTILINGUAL_SCROLL_UP = {
+    "upar scroll karo", "scroll upar",
+    "desplázate hacia arriba", "desplazate hacia arriba", "sube",
+    "fais défiler vers le haut", "remonte",
+    "nach oben scrollen", "scroll hoch",
+    "مرر للأعلى", "اطلع",
+    "向上滚动", "往上滚", "上にスクロール",
+}
+_MULTILINGUAL_PAUSE = {
+    "gaana roko", "music roko", "pause karo", "pausa", "pausar", "暂停", "一時停止", "وقف الموسيقى",
+}
+_MULTILINGUAL_NEXT = {
+    "agla gaana", "next gaana", "siguiente canción", "siguiente cancion", "nächster song", "下一首", "次の曲",
+}
+
+
+def record_scroll_context(direction: str) -> None:
+    global _LAST_SCROLL_DIR, _LAST_SCROLL_TS
+    if direction in ("down", "up", "left", "right"):
+        _LAST_SCROLL_DIR = direction
+        _LAST_SCROLL_TS = time.monotonic()
+
+
+def _reverse_direction(direction: str) -> str:
+    return {"down": "up", "up": "down", "left": "right", "right": "left"}.get(direction, "up")
+
 
 @dataclass(frozen=True)
 class ReflexMatch:
@@ -119,6 +158,88 @@ def match_reflex(text: str) -> ReflexMatch | None:
         return None
     if " and " in lower and lower not in {"play and pause", "play pause"}:
         return None
+
+    # 0. Numbered control badges & contextual scroll follow-ups (Opensky style)
+    if lower in {"show numbers", "number controls", "label buttons", "show labels", "show control numbers"}:
+        return ReflexMatch(
+            action="show_numbers",
+            tool_name="show_numbers",
+            arguments={"max_elements": 24},
+            reply="Numbered the visible controls, {title}.",
+        )
+    if lower in {"hide numbers", "clear numbers", "remove numbers", "hide labels"}:
+        return ReflexMatch(
+            action="hide_numbers",
+            tool_name="hide_numbers",
+            arguments={},
+            reply="Cleared the numbered badges, {title}.",
+        )
+    num_click = re.fullmatch(r"(?:click|press|select|tap)\s+(?:number\s+)?#?(\d{1,2})", lower)
+    if num_click:
+        n = int(num_click.group(1))
+        return ReflexMatch(
+            action="click_number",
+            tool_name="click_number",
+            arguments={"number": n},
+            reply=f"Clicked number {n}, {{title}}.",
+        )
+
+    wf_match = re.fullmatch(r"(?:run|start|execute)\s+workflow\s+([A-Za-z0-9 _.-]{1,40})", phrase, re.IGNORECASE)
+    if wf_match:
+        wf_name = wf_match.group(1).strip()
+        return ReflexMatch(
+            action="run_workflow",
+            tool_name="run_workflow",
+            arguments={"name": wf_name},
+            reply=f"Ran workflow {wf_name}, {{title}}.",
+        )
+
+    if _LAST_SCROLL_DIR and (time.monotonic() - _LAST_SCROLL_TS) <= _SCROLL_FOLLOWUP_WINDOW_S:
+        if lower in {"a little more", "scroll more", "more", "keep going", "again", "thoda aur"}:
+            return ReflexMatch(
+                action=f"scroll_{_LAST_SCROLL_DIR}",
+                tool_name="scroll_screen",
+                arguments={"direction": _LAST_SCROLL_DIR, "amount": 6},
+                reply=f"Scrolled {_LAST_SCROLL_DIR} a bit more, {{title}}.",
+            )
+        if lower in {"scroll back", "go back up", "undo scroll", "wapas scroll"}:
+            rev = _reverse_direction(_LAST_SCROLL_DIR)
+            return ReflexMatch(
+                action=f"scroll_{rev}",
+                tool_name="scroll_screen",
+                arguments={"direction": rev, "amount": 8},
+                reply=f"Scrolled back {rev}, {{title}}.",
+            )
+
+    # 0b. Multilingual instant reflexes (Hindi/Hinglish, Spanish, French, German, Arabic, Chinese, Japanese)
+    if lower in _MULTILINGUAL_SCROLL_DOWN:
+        return ReflexMatch(
+            action="scroll_down",
+            tool_name="scroll_screen",
+            arguments={"direction": "down", "amount": 8},
+            reply="Scrolled down, {title}.",
+        )
+    if lower in _MULTILINGUAL_SCROLL_UP:
+        return ReflexMatch(
+            action="scroll_up",
+            tool_name="scroll_screen",
+            arguments={"direction": "up", "amount": 8},
+            reply="Scrolled up, {title}.",
+        )
+    if lower in _MULTILINGUAL_PAUSE:
+        return ReflexMatch(
+            action="media_play_pause",
+            tool_name="control_media",
+            arguments={"action": "play_pause"},
+            reply="Toggled playback, {title}.",
+        )
+    if lower in _MULTILINGUAL_NEXT:
+        return ReflexMatch(
+            action="media_next",
+            tool_name="control_media",
+            arguments={"action": "next"},
+            reply="Skipped to the next track, {title}.",
+        )
 
     # 1. Media playback controls
     if lower in {
@@ -439,6 +560,20 @@ def execute_reflex(
 
     if ledger is not None:
         ledger.record_reflex(match.action, match.tool_name, elapsed_ms, ok=True)
+
+    if match.tool_name == "scroll_screen":
+        record_scroll_context(str(match.arguments.get("direction", "down")))
+
+    if match.action == "show_numbers" and isinstance(parsed, dict):
+        cnt = parsed.get("count", 0)
+        return True, f"Labeled {cnt} controls, {user_title}. Say 'click' and a number."
+
+    if match.action == "click_number" and isinstance(parsed, dict):
+        lbl = parsed.get("label") or f"number {match.arguments.get('number')}"
+        return True, f"Clicked {lbl}, {user_title}."
+
+    if match.action == "run_workflow" and isinstance(parsed, dict):
+        return True, f"Completed workflow '{parsed.get('workflow', match.arguments.get('name'))}' ({parsed.get('step_count', 0)} steps), {user_title}."
 
     if match.action == "now_playing" and isinstance(parsed, dict):
         track = parsed.get("track") or ""

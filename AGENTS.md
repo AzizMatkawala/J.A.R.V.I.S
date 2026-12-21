@@ -16,10 +16,13 @@ If a user asks you to set up J.A.R.V.I.S., follow these steps exactly:
 8. Never commit `~/.jarvis/*`, `config.json`, `credentials.json`, `token.json`, `memory.json`, `.log`, or API keys.
 
 ## Architecture Notes
-- `jarvis/app.py`: Entry point, macOS menu bar UI, global hotkeys, single-instance lock, CLI (`--cli`, `--setup`, `--setup-gui`, `--preload`, `--auth-gmail`).
+- `jarvis/app.py`: Entry point, macOS menu bar UI, global hotkeys, single-instance lock, Safety Mode toggle, CLI (`--cli`, `--setup`, `--setup-gui`, `--doctor [--json]`, `--mcp`, `--preload`, `--auth-gmail`).
+- `jarvis/mcp_server.py`: Built-in `stdio` MCP server (`jarvis-desktop`) exposing vision, clicking, element control, window tiling, numbered badges, stop, and status.
+- `jarvis/doctor.py`: Read-only diagnostics (`jarvis --doctor [--json]`).
+- `jarvis/workflows.py`: Saved reusable multi-step desktop workflows (`~/.jarvis/workflows.json`).
 - `jarvis/win_app.py` & `jarvis/win_platform.py`: Windows tray app, `mss` capture, `SendInput`/`pyautogui`, `uiautomation`, Win32 window tiling, `GetLastInputInfo` human-override guard.
 - `jarvis/llm.py`, `jarvis/cli_providers.py`, `jarvis/api_providers.py`: Unified multi-provider brain (`antigravity`, `claude_code`, `codex`, `gemini_api`, `anthropic_api`, `openai_api`, `nvidia_nim`, `openai_compat`, `ollama`).
-- `jarvis/reflexes.py`: Zero-LLM instant commands & customizable stop words.
+- `jarvis/reflexes.py`: Zero-LLM instant commands, numbered controls, 15s contextual scroll follow-ups, multilingual reflexes, & customizable stop words.
 - `jarvis/hands_guard.py`: "Your Hands Win" 1.5s activity guard + mid-type focus loss detection.
 - `jarvis/keychain.py`: macOS Keychain & Windows Credential Manager (`keyring`).
 - `jarvis/setup_wizard.py`: First-run CLI & Tkinter GUI setup wizard.

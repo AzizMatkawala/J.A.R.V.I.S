@@ -80,4 +80,12 @@ If you rebuild `JARVIS.app` on macOS, run this once so macOS never resets Access
 
 - **macOS DMG**: `./packaging/build_mac_dmg.sh` → produces `dist/JARVIS-Mac.dmg`
 - **Windows EXE**: `powershell -ExecutionPolicy Bypass -File packaging\build_win_exe.ps1` → produces `dist/JARVIS-Windows.exe` (+ `JARVIS-Windows-Setup.exe` if Inno Setup is installed)
-- **Automated Releases**: Push a Git tag like `git tag v1.0.0 && git push origin v1.0.0` — GitHub Actions builds and publishes both `.dmg` and `.exe` automatically.
+- **Automated Releases**: Push a Git tag like `git tag v1.1.0 && git push origin v1.1.0` — GitHub Actions builds and publishes `.dmg`, `.exe`, and `SHA256SUMS.txt` automatically.
+
+## Diagnostics & Built-In MCP Server
+
+```bash
+jarvis --doctor           # Inspect OS, permissions, AI backends, and optional packages
+jarvis --doctor --json    # Machine-readable diagnostics
+jarvis --mcp              # Run J.A.R.V.I.S. as a stdio MCP server for Claude Code, Codex, Cursor, or Antigravity
+```

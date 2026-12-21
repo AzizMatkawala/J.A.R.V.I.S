@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.1.0 — Numbered Controls, Built-In MCP, Workflows & Safety Modes (2026-12-21)
+
+### Highlights
+- **Numbered Control Badges (`show_numbers` / `click_number` / `hide_numbers`)**: Overlay crisp numbered pill badges over visible UI elements and click them deterministically by voice or tool call (e.g. *"show numbers"* → *"click 4"*).
+- **Built-in `stdio` MCP Server (`jarvis --mcp`)**: Expose J.A.R.V.I.S.'s live vision, clicking, UI element access, window tiling, numbered badges, stop, and status directly to Claude Code, Codex, Cursor, OpenCode, or Antigravity.
+- **Safety / Execution Modes (`full_auto` / `ask_first` / `read_only`)**: Cycle directly from the macOS menu bar or config; `read_only` allows observing and labeling without mutating state, while `ask_first` prompts locally before high-impact actions.
+- **Saved Reusable Workflows (`save_workflow` / `run_workflow` / `list_workflows` / `delete_workflow`)**: Store and replay multi-step tool routines under `~/.jarvis/workflows.json` with automatic abort propagation.
+- **Self-Diagnostics (`jarvis --doctor [--json]`)**: Instant runtime, permission, AI backend, and optional package check.
+- **HUD Self-Exclusion (`NSWindowSharingNone`)**: Keeps the overlay, HUD pill, and Neural Orb invisible to screenshots and live screen capture frames.
+- **Fast Post-Action Screen-Change Check**: Appends `"screen_changed"` on `scroll_screen` / `click_at` when the live stream buffer sees a fresh frame change (`120ms` / `220ms`).
+- **Contextual & Multilingual Reflexes**: 15-second scroll follow-ups (*"a little more"*, *"scroll back"*), plus instant zero-LLM reflexes in Hindi/Hinglish, Spanish, French, German, Arabic, Chinese, and Japanese.
+- **Release Checksums**: GitHub Actions now publishes `SHA256SUMS.txt` alongside `JARVIS-Mac.dmg`, `JARVIS-Windows.exe`, and `JARVIS-Windows-Setup.exe`.
+
 ## v1.0.0 — Initial Public Release (2026-12-21)
 
 ### Highlights

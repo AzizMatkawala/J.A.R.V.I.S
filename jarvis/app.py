@@ -231,6 +231,7 @@ def run_menubar_app(cfg: JarvisConfig) -> int:
             self._tts_item = None
             self._speed_item = None
             self._model_speed_item = None
+            self._exec_mode_item = None
             self._dock_item = None
             self._last_reply_item = None
             self._console_win = None
@@ -434,6 +435,12 @@ def run_menubar_app(cfg: JarvisConfig) -> int:
             self._model_speed_item.setTarget_(self)
             menu.addItem_(self._model_speed_item)
 
+            self._exec_mode_item = Cocoa.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
+                self._exec_mode_title(), "onCycleExecutionMode:", ""
+            )
+            self._exec_mode_item.setTarget_(self)
+            menu.addItem_(self._exec_mode_item)
+
             self._tts_item = Cocoa.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
                 self._tts_title(), "onCycleTTSEngine:", ""
             )
@@ -599,6 +606,39 @@ def run_menubar_app(cfg: JarvisConfig) -> int:
 
         def _model_speed_title(self) -> str:
             return f"Model Speed: {cfg.model_speed.title()}"
+
+        def _exec_mode_title(self) -> str:
+            labels = {
+                "full_auto": "Full Auto",
+                "ask_first": "Ask First",
+                "read_only": "Read-Only",
+            }
+            return f"Safety Mode: {labels.get(cfg.execution_mode, cfg.execution_mode)}"
+
+        def _confirm_tool_action(self, tool_name: str, arguments: dict) -> bool:
+            """Prompt locally on the main thread when Safety Mode is 'Ask First'."""
+            result_holder = [False]
+            done = threading.Event()
+
+            def _ask():
+                try:
+                    Cocoa.NSApp.activateIgnoringOtherApps_(True)
+                    alert = Cocoa.NSAlert.alloc().init()
+                    alert.setMessageText_(f"Allow J.A.R.V.I.S. to run '{tool_name}'?")
+                    summary = ", ".join(f"{k}={str(v)[:60]}" for k, v in (arguments or {}).items())
+                    alert.setInformativeText_(summary or "No arguments.")
+                    alert.addButtonWithTitle_("Allow")
+                    alert.addButtonWithTitle_("Deny")
+                    result_holder[0] = alert.runModal() == Cocoa.NSAlertFirstButtonReturn
+                finally:
+                    done.set()
+
+            if threading.current_thread() is threading.main_thread():
+                _ask()
+            else:
+                AppHelper.callAfter(_ask)
+                done.wait(timeout=60.0)
+            return result_holder[0]
 
         def _tts_title(self) -> str:
             labels = {
@@ -1376,6 +1416,15 @@ def run_menubar_app(cfg: JarvisConfig) -> int:
             self._model_speed_item.setTitle_(self._model_speed_title())
             self._refresh_status_async()
 
+        def onCycleExecutionMode_(self, _sender):
+            order = ("full_auto", "ask_first", "read_only")
+            idx = order.index(cfg.execution_mode) if cfg.execution_mode in order else 0
+            cfg.execution_mode = order[(idx + 1) % len(order)]
+            assistant.tools.execution_mode = cfg.execution_mode
+            save_config(cfg)
+            if self._exec_mode_item is not None:
+                self._exec_mode_item.setTitle_(self._exec_mode_title())
+
         def onCycleTTSEngine_(self, _sender):
             order = ("caramel", "neural", "system")
             idx = order.index(cfg.tts_engine) if cfg.tts_engine in order else 0
@@ -1589,6 +1638,7 @@ def run_menubar_app(cfg: JarvisConfig) -> int:
         else Cocoa.NSApplicationActivationPolicyAccessory
     )
     delegate = JarvisDelegate.alloc().init()
+    assistant.tools.confirm_callback = delegate._confirm_tool_action
     app.setDelegate_(delegate)
     AppHelper.runEventLoop()
     return 0
@@ -1601,9 +1651,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--setup-gui", action="store_true", help="Open graphical setup wizard")
     parser.add_argument("--auth-gmail", action="store_true", help="Connect Gmail OAuth account")
     parser.add_argument("--preload", action="store_true", help="Pre-download Whisper STT model")
+    parser.add_argument("--doctor", action="store_true", help="Run self-diagnostics and exit")
+    parser.add_argument("--json", action="store_true", help="Emit JSON output (used with --doctor)")
+    parser.add_argument("--mcp", action="store_true", help="Expose J.A.R.V.I.S. desktop control as a stdio MCP server")
     args = parser.parse_args(argv)
 
     cfg = load_config()
+    if args.doctor:
+        from jarvis.doctor import format_doctor, run_doctor
+
+        print(format_doctor(run_doctor(cfg), as_json=args.json))
+        return 0
+
+    if args.mcp:
+        from jarvis.mcp_server import run_mcp_stdio
+
+        return run_mcp_stdio(cfg)
+
     configure_logging(cfg)
 
     if args.setup:

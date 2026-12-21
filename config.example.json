@@ -34,6 +34,7 @@
   "greet_on_wake": true,
   "brief_emails_on_wake": true,
   "allow_mac_control": true,
+  "execution_mode": "full_auto",
   "watch_screen": true,
   "live_stream_screen": true,
   "stream_fps": 4.0,

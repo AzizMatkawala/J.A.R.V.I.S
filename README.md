@@ -9,7 +9,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-00E0FF.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-111827.svg)](SETUP.md)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](pyproject.toml)
-[![Tests](https://img.shields.io/badge/Tests-71%20passing-10B981.svg)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-77%20passing-10B981.svg)](tests/)
 
 **Bring the subscription you already pay for:** `Antigravity` · `Claude Code` · `Codex` · **OR** any API key (`Gemini` / `Anthropic` / `OpenAI` / `NVIDIA NIM` / `OpenAI-Compat`) · **OR** `100% Offline Ollama`
 
@@ -46,6 +46,9 @@ Most computer-use agents either lock you into a \$200/mo plan, burn API credits 
 | **"Your Hands Win" 1.5s HID + focus guard** | ✅ | Partial | ❌ |
 | **System audio listening + voiceprint check** | ✅ (macOS) | ❌ | ❌ |
 | **1-sentence AI agent setup (`SETUP.md`)** | ✅ | ❌ | ❌ |
+| **Built-in `stdio` MCP server (`jarvis --mcp`)** | ✅ | Rare | Rare |
+| **Numbered control badges (`"show numbers"` / `"click 3"`)** | ✅ | Rare | ❌ |
+| **Reusable workflows + Safety Modes (`Full Auto` / `Ask First` / `Read-Only`)** | ✅ | Partial | ❌ |
 | **License & price** | **MIT · Free** | Subscription / per-token | Per-token |
 
 ---
@@ -74,6 +77,9 @@ On first launch, the **Setup Wizard** opens automatically, detects every CLI / A
 | *"Put Chrome on the left half"* / *"Maximize VS Code"* | Snaps window via AX / Win32 & verifies resulting bounds |
 | *Circle any button with `⌃⌥C` → "What does this do?"* | Crops region, snaps to the UI control, and answers with vision |
 | *"Click the Submit button"* / *"Pause Spotify"* | Element-first Accessibility / media control (no pixel guessing) |
+| *"Show numbers"* → *"Click 4"* | Overlays numbered pill badges on visible controls for deterministic clicking |
+| *"A little more"* / *"Scroll back"* | 15s contextual scroll reflex (also works in Hindi/Hinglish, Spanish, French, German, Arabic, Chinese, Japanese) |
+| *"Run workflow morning"* | Executes saved multi-step routines from `~/.jarvis/workflows.json` |
 | *"Show me where the export button is"* | Draws glowing reticle pointer, arrow, circle, or floating note on screen |
 | *"What's playing on my Mac right now?"* | Captures & transcribes speaker output via `ScreenCaptureKit` |
 | *"Read my latest unread emails and draft a reply"* | Checks Gmail & saves a draft (never sends unconfirmed) |
@@ -94,11 +100,13 @@ On first launch, the **Setup Wizard** opens automatically, detects every CLI / A
 
 ### CLI Flags
 ```bash
-jarvis --setup       # Interactive terminal setup wizard
-jarvis --setup-gui   # Graphical setup wizard
-jarvis --cli         # Terminal chat + :voice mode
-jarvis --preload     # Pre-download offline Whisper model
-jarvis --auth-gmail  # Standalone Gmail OAuth setup
+jarvis --setup          # Interactive terminal setup wizard
+jarvis --setup-gui      # Graphical setup wizard
+jarvis --cli            # Terminal chat + :voice mode
+jarvis --doctor         # Self-diagnostics (--json for machine-readable output)
+jarvis --mcp            # Expose J.A.R.V.I.S. desktop control as a stdio MCP server
+jarvis --preload        # Pre-download offline Whisper model
+jarvis --auth-gmail     # Standalone Gmail OAuth setup
 ```
 
 ---

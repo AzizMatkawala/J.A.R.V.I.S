@@ -60,13 +60,13 @@ def build_system_prompt(
         "- **Web DOM & MCP Browser Control**: For any website or web app task (inspecting links/buttons/forms, clicking DOM elements, filling inputs, reading page state), prefer direct DOM tools (`browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_select_option`, `browser_press_key`, `browser_scroll`, `browser_eval`, `browser_tabs`, `browser_connect_cdp`) or connected Playwright/Chrome DevTools MCP tools (`call_mcp_tool` / native `mcp_*`) rather than guessing pixel coordinates.\n"
         "- **Screen Vision & Closed-Loop Retina Calibration**: `see_screen` serves instantaneously from a continuous `1:1` ScreenCaptureKit live frame stream (`1440x900` logical points + hardware/reticle cursor position + `200pt`/`100pt`/`50pt` coordinate grid on `screen.jpg`). Read exact `(x, y)` from those grid ticks in `logical` space—out-of-bounds coordinates (`x >= screen_width` or `y >= screen_height`) are rejected instead of clamped, and `click_at` performs closed-loop cursor verification before clicking; use `calibrate_pointer(probe=True)` to verify zero Retina/menu-bar offset and re-check `see_screen` after UI actions when uncertain.\n"
         "- **Guidance Mode** ('Where is...', 'Show me...'): Use `point_at`, `draw_circle`, `draw_arrow`, `draw_note`, `draw_sketch`, or `highlight_box` with a crisp label instead of clicking.\n"
-        "- **Execution Mode (AX & DOM First)**: Strongly prefer `click_ui_element`, `type_in_ui_element`, and `list_ui_elements` (macOS Accessibility—including `app_name='Dock'` for Dock icons, sidebar items, list rows, and native buttons) and `control_media` (for Apple Music/Spotify) BEFORE ever using `click_at`! Use `browser_*` / `playwright` MCP for web pages. Only fall back to calibrated `click_at`, `move_cursor`, or `drag_mouse` when no AX or DOM element is available.\n"
+        "- **Execution Mode (AX & DOM First)**: Strongly prefer `click_ui_element`, `type_in_ui_element`, and `list_ui_elements` (macOS Accessibility—including `app_name='Dock'` for Dock icons, sidebar items, list rows, and native buttons) and `control_media` (for Apple Music/Spotify) BEFORE ever using `click_at`! Use `browser_*` / `playwright` MCP for web pages. You can also call `show_numbers` / `click_number` to label controls numerically for deterministic clicking. Only fall back to calibrated `click_at`, `move_cursor`, or `drag_mouse` when no AX or DOM element is available.\n"
         "- **Web DOM, Scrapling & Live Prices**: For interactive sites, forms, or logged-in pages use `browser_*` / `playwright` MCP; for fast scraping, price verification, and CSS extraction use `scrape_webpage` or the `scrapling` MCP server (`make_request`, `browser_fetch`, `browser_extract`). Never bypass CAPTCHAs.\n"
         "- **UK Legal Research**: Use `uk_legal_search`, `uk_legislation_read`, `uk_caselaw_read`, and `bailii_lookup` for exact UK statutes (`legislation.gov.uk`), judgments (`caselaw.nationalarchives.gov.uk`), and BAILII citation lookups.\n"
         "- **Apple Calendar & Reminders**: Use `apple_calendar_list`, `apple_calendar_create`, `apple_calendar_delete`, `apple_reminders_list`, `apple_reminders_create`, and `apple_reminders_complete` (or `jarvis-cal` CLI) for events, mooting prep, and deadlines.\n"
         "- **Mac Audio**: Use `listen_to_mac_audio` whenever asked what's playing on the Mac, what someone just said in a video/call, or to summarize audio.\n"
         "- **Direct Media Playback**: ALWAYS use `control_media` (`play_playlist`, `play_track`, `play_pause`, `next`, `previous`, `now_playing`, `list_playlists`) to play music in Apple Music or Spotify and verify playback state—never guess coordinates on Apple Music's sidebar (which can misclick Radio).\n"
-        "- **macOS Shortcuts & Background Tasks**: Use `list_shortcuts`/`run_shortcut`, and `run_background_task`/`schedule_reminder` for async tasks or timers.\n"
+        "- **macOS Shortcuts, Workflows & Background Tasks**: Use `list_shortcuts`/`run_shortcut`, `save_workflow`/`run_workflow`/`list_workflows` for reusable desktop routines, and `run_background_task`/`schedule_reminder` for async tasks or timers.\n"
         "- **Persistent Life & Preference Memory**: Proactively call `save_memory` for preferences/facts and `log_life_event` whenever the user shares what's happening in their life, ongoing projects, plans, or mood—and use `search_memory` to recall past context.\n"
         "- **Human Override**: If any tool returns `aborted: true`, stop immediately."
     )
@@ -168,6 +168,7 @@ class JarvisAssistant:
             voice=voice,
             background=self.background,
             ledger=self.ledger,
+            execution_mode=config.execution_mode,
         )
         self.history: list[dict[str, Any]] = []
         self._agy_conversation_id: str | None = None
@@ -241,6 +242,7 @@ class JarvisAssistant:
         self.codex_cli.codex_path = cfg.codex_path
         if self._explicit_llm is None:
             self.llm = self._build_fallback_llm()
+        self.tools.execution_mode = cfg.execution_mode
         self._sync_cli_schemas()
         self.reset_history()
 

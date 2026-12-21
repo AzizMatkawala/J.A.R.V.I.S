@@ -81,6 +81,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd artifacts
+          sha256sum JARVIS-Mac-dmg/JARVIS-Mac.dmg JARVIS-Windows-exe/JARVIS-Windows.exe JARVIS-Windows-exe/JARVIS-Windows-Setup.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -89,3 +94,4 @@ jobs:
             artifacts/JARVIS-Mac-dmg/JARVIS-Mac.dmg
             artifacts/JARVIS-Windows-exe/JARVIS-Windows.exe
             artifacts/JARVIS-Windows-exe/JARVIS-Windows-Setup.exe
+            artifacts/SHA256SUMS.txt

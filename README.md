@@ -13,7 +13,7 @@
 
 **Bring the subscription you already pay for:** `Antigravity` · `Claude Code` · `Codex` · **OR** any API key (`Gemini` / `Anthropic` / `OpenAI` / `NVIDIA NIM` / `OpenAI-Compat`) · **OR** `100% Offline Ollama`
 
-[Download `.dmg` / `.exe`](https://github.com/AzizMatkawala/open-jarvis/releases/latest) · [10-Second AI Agent Setup](#set-it-up-in-1-sentence-with-your-ai-agent) · [Why J.A.R.V.I.S.?](#how-it-compares) · [Try Saying These](#try-saying-these)
+[Download `.dmg` / `.exe`](https://github.com/AzizMatkawala/J.A.R.V.I.S/releases/latest) · [10-Second AI Agent Setup](#set-it-up-in-1-sentence-with-your-ai-agent) · [Why J.A.R.V.I.S.?](#how-it-compares) · [Try Saying These](#try-saying-these)
 
 </div>
 

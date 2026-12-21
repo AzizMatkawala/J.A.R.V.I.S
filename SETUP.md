@@ -33,13 +33,13 @@ Open **Antigravity**, **Claude Code**, or **Codex** inside this cloned repo and 
 
 ### macOS
 ```bash
-git clone https://github.com/AzizMatkawala/open-jarvis.git && cd open-jarvis
+git clone https://github.com/AzizMatkawala/J.A.R.V.I.S.git && cd J.A.R.V.I.S
 chmod +x scripts/setup.sh && ./scripts/setup.sh
 ```
 
 ### Windows (PowerShell)
 ```powershell
-git clone https://github.com/AzizMatkawala/open-jarvis.git; cd open-jarvis
+git clone https://github.com/AzizMatkawala/J.A.R.V.I.S.git; cd J.A.R.V.I.S
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 ```
 

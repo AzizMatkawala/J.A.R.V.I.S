@@ -5,10 +5,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from markdownify import markdownify as html_to_markdown
-from scrapling import Selector
-from scrapling.fetchers import Fetcher, StealthyFetcher
-
 _PRICE_RE = re.compile(
     r"(?:£|\$|€|₹|Rs\.?\s*|INR\s*|GBP\s*|USD\s*)\s*\d[\d,]*(?:\.\d{1,2})?"
     r"|\d[\d,]*(?:\.\d{1,2})?\s*(?:INR|GBP|USD|EUR)",
@@ -22,6 +18,8 @@ def _clean_whitespace(text: str) -> str:
 
 def extract_prices_from_html(html: str, limit: int = 25) -> list[dict[str, str]]:
     """Extract structured currency price mentions alongside their nearest container context."""
+    from scrapling import Selector
+
     doc = Selector(html)
     seen: set[tuple[str, str]] = set()
     results: list[dict[str, str]] = []
@@ -55,6 +53,9 @@ def parse_scraped_html(
     max_chars: int = 4000,
 ) -> dict[str, Any]:
     """Parse raw HTML with Scrapling Selector into clean Markdown, CSS matches, and prices."""
+    from markdownify import markdownify as html_to_markdown
+    from scrapling import Selector
+
     doc = Selector(html, url=url) if url else Selector(html)
     title = _clean_whitespace(str(doc.css("title::text").get() or ""))
 
@@ -99,6 +100,11 @@ def scrape_webpage(
     target = url.strip()
     if not target.startswith(("http://", "https://")):
         return {"error": "URL must start with https:// or http://"}
+
+    try:
+        from scrapling.fetchers import Fetcher, StealthyFetcher
+    except ImportError:
+        return {"error": "Optional scraper dependencies missing. Run: pip install 'jarvis-assistant[scraper]'"}
 
     if stealth:
         resp = StealthyFetcher.fetch(
